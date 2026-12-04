@@ -511,28 +511,23 @@ final class AwakeTool {
     }
 
     /// 用一次管理員密碼：加上免密碼規則，並執行這次的切換
+    /// 指令直接交給系統執行、不經過暫存檔，避免在輸入密碼前被其他程式偷換內容
     private func setupPasswordlessAndRun(_ value: String) -> Bool {
         let user = NSUserName()
-        let script = FileManager.default.temporaryDirectory.appendingPathComponent("mytoys-lid-\(UUID().uuidString).sh")
-        let body = """
-        #!/bin/bash
-        set -e
-        TMP="$(mktemp /tmp/mytoys-sudoers.XXXXXX)"
-        printf '%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1\\n' '\(user)' > "$TMP"
-        if /usr/sbin/visudo -cf "$TMP" >/dev/null; then
-          /usr/bin/install -m 0440 -o root -g wheel "$TMP" '\(AwakeTool.sudoersPath)'
-        fi
-        rm -f "$TMP"
-        /usr/bin/pmset -a disablesleep \(value)
-        """
-        do {
-            try body.write(to: script, atomically: true, encoding: .utf8)
-        } catch {
-            return false
-        }
-        defer { try? FileManager.default.removeItem(at: script) }
+        // macOS 帳號名稱只會有英數字和 . _ -；不符合就不做，避免指令被插入奇怪字元
+        guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil,
+              value == "0" || value == "1" else { return false }
+        let rule = "\(user) ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"
+        let shell = "set -e; T=$(/usr/bin/mktemp /tmp/mytoys-sudoers.XXXXXX); " +
+            "/bin/echo '\(rule)' > \"$T\"; " +
+            "if /usr/sbin/visudo -cf \"$T\" >/dev/null; then " +
+            "/usr/bin/install -m 0440 -o root -g wheel \"$T\" \(AwakeTool.sudoersPath); fi; " +
+            "/bin/rm -f \"$T\"; /usr/bin/pmset -a disablesleep \(value)"
+        // 放進 AppleScript 字串前，跳脫反斜線和雙引號
+        let escaped = shell.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
         activateMyToys()
-        let source = "do shell script \"/bin/bash '\(script.path)'\" with administrator privileges " +
+        let source = "do shell script \"\(escaped)\" with administrator privileges " +
             "with prompt \"MyToys 要設定「蓋上螢幕也不休眠」。只需要輸入這一次，之後切換就不用再輸入密碼。\""
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)
