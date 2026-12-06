@@ -102,6 +102,64 @@ enum GreenButton {
     }
 }
 
+// MARK: Chrome 按叉叉 = ⌘Q
+
+enum ChromeQuit {
+    static let chromeID = "com.google.Chrome"
+    static var swallowNextUp = false
+
+    /// 預設：開了好幾個視窗時，叉叉照常只關那一個；關到最後一個視窗才結束 Chrome
+    static var onlyLastWindow: Bool { boolSetting("chromeQuit.onlyLast", true) }
+
+    /// 滑鼠按下時判斷是不是點在 Chrome 的紅色叉叉上；是的話吞掉這次點擊，改成結束 Chrome
+    static func handleMouseDown(at p: CGPoint, top: WinInfo?) -> Bool {
+        guard Tool.chromeQuit.isEnabled, let t = top,
+              let app = NSRunningApplication(processIdentifier: t.pid),
+              app.bundleIdentifier == chromeID else { return false }
+        // 只有點在視窗左上角附近才去問按鈕是什麼（省效能）
+        guard p.x - t.bounds.minX < 90, p.y - t.bounds.minY < 60 else { return false }
+        let sys = AXUIElementCreateSystemWide()
+        _ = AXUIElementSetMessagingTimeout(sys, 0.15)
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(sys, Float(p.x), Float(p.y), &hit) == .success, let button = hit else { return false }
+        var pid: pid_t = 0
+        AXUIElementGetPid(button, &pid)
+        guard pid == t.pid, (axValue(button, "AXSubrole") as? String) == "AXCloseButton" else { return false }
+        // 還有其他視窗（包含縮到 Dock、在其他桌面、安裝成 App 的網頁視窗）就照常只關這個
+        if onlyLastWindow && chromeWindowCount(pid: pid) != 1 { return false }
+
+        swallowNextUp = true
+        DispatchQueue.main.async { app.terminate() }   // 正常結束，跟 ⌘Q 一樣
+        return true
+    }
+
+    /// Chrome 有幾個一般視窗。兩種方法都數，取比較大的；數不出來回傳 0（當成「不確定」，不結束 Chrome）
+    private static func chromeWindowCount(pid: pid_t) -> Int {
+        // 1. 輔助使用：一般視窗（含縮到 Dock 的），但通常只看得到目前桌面
+        var axCount = 0
+        let axApp = AXUIElementCreateApplication(pid)
+        _ = AXUIElementSetMessagingTimeout(axApp, 0.15)
+        if let v = axValue(axApp, "AXWindows"), let windows = v as? [AXUIElement] {
+            axCount = windows.filter { (axValue($0, "AXSubrole") as? String) == "AXStandardWindow" }.count
+        } else {
+            return 0
+        }
+        // 2. 視窗清單：所有桌面的視窗，只算夠大的一般層視窗（排除提示框、選單、下拉等小視窗）
+        var cgCount = 0
+        if let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for w in list {
+                guard (w[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == pid,
+                      (w[kCGWindowLayer as String] as? Int) == 0,
+                      let b = w[kCGWindowBounds as String] as? [String: CGFloat],
+                      (b["Width"] ?? 0) >= 300, (b["Height"] ?? 0) >= 200 else { continue }
+                if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { continue }
+                cgCount += 1
+            }
+        }
+        return max(axCount, cgCount)
+    }
+}
+
 // MARK: 並排視窗一起調整大小
 
 final class LinkedResize {

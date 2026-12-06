@@ -236,9 +236,7 @@ final class ImageResizerWindowController: NSObject, NSWindowDelegate {
         _ = window
         setFiles(urls.filter { isImageFile($0) })
         rebuildPresets()
-        activateMyToys()
-        window.center()
-        window.makeKeyAndOrderFront(nil)
+        presentWindow(window, center: true)
     }
 
     private func setFiles(_ urls: [URL]) {

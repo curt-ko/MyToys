@@ -67,7 +67,7 @@ mkdir -p "$APP_DIR/Contents/Resources"
 cp "$REPO/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
 # 把原始碼依序合成一個 main.swift 再編譯（App.swift 一定要放最後，裡面有程式進入點）
-SOURCES=(Common Clipboard PinWindow Tools Rename CheatSheet InputFix ColorEditor TextExtractor ImageResizer Windows App)
+SOURCES=(Common Clipboard PinWindow Tools Rename CheatSheet InputFix ColorEditor TextExtractor ImageResizer Windows AppVolume App)
 : > "$SUPPORT_DIR/src/main.swift"
 for f in "${SOURCES[@]}"; do
   cat "$REPO/Sources/$f.swift" >> "$SUPPORT_DIR/src/main.swift"
@@ -86,7 +86,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST_EOF
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>NSAppleEventsUsageDescription</key><string>批次重新命名需要讀取 Finder 裡選取的檔案。</string>
+  <key>NSAppleEventsUsageDescription</key><string>MyToys 需要控制 Finder（批次重新命名）和瀏覽器、Spotify 等 App（App 音量鍵）。</string>
   <key>NSServices</key>
   <array>
     <dict>
@@ -112,7 +112,7 @@ swiftc -O -swift-version 5 -suppress-warnings \
   "$SUPPORT_DIR/src/main.swift" \
   -o "$APP_DIR/Contents/MacOS/$APP_NAME" \
   -framework AppKit -framework Carbon -framework ApplicationServices -framework IOKit \
-  -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework Vision -framework ImageIO -framework UniformTypeIdentifiers
+  -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework Vision -framework ImageIO -framework UniformTypeIdentifiers -framework CoreAudio
 
 codesign --force --sign - --identifier "$BUNDLE_ID" "$APP_DIR" >/dev/null 2>&1
 
@@ -176,6 +176,8 @@ cat <<'DONE'
   綠色按鈕            第一下放大（保留 Dock），第二下全螢幕；⌥＋點 還原
   並排視窗            拖曳中間的邊界，兩個視窗一起調整大小
   滑鼠滾輪反向        觸控板維持自然捲動，外接滑鼠滾輪改回 Windows 方向
+  App 音量鍵          接上外接螢幕時，音量鍵調整正在出聲的 App 的音量（網頁影片、Spotify、Apple 音樂、VLC）
+  Chrome 紅色叉叉      關最後一個視窗時直接結束 Chrome（同 ⌘Q）；搭配 Chrome「繼續瀏覽上次開啟的網頁」，分頁會回來
   開機自動啟動        預設開啟，可在 MyToys › 設定 › 一般 關掉
   中/英 零延遲切換輸入法；⇧＋中/英 = 大寫鎖定（沒反應請登出再登入一次）
   注音下 Shift＋英文、數字鍵盤 → 半形

@@ -66,9 +66,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
     private var permissionLabels: [String: NSTextField] = [:]
 
     func show() {
-        activateMyToys()
         updatePermissions()
-        window.makeKeyAndOrderFront(nil)
+        presentWindow(window)
     }
 
     func windowDidBecomeKey(_ notification: Notification) { updatePermissions() }
@@ -331,6 +330,26 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
             note.textColor = .tertiaryLabelColor
             note.preferredMaxLayoutWidth = 500
             rows.append(note)
+        case .appVolume:
+            let only = NSButton(checkboxWithTitle: "只在接上外接螢幕時（沒接螢幕時音量鍵照常調系統音量）", target: self,
+                                action: #selector(toggleAppVolumeExternal(_:)))
+            only.state = AppVolume.shared.onlyWithExternal ? .on : .off
+            rows.append(only)
+            let note = NSTextField(wrappingLabelWithString: "調的是「現在正在出聲」的 App：好幾個同時出聲時優先最前面的，再來是最新開始播的。只有不支援的 App 在出聲（例如 Premiere、通話），或都沒有聲音時，音量鍵照常調系統音量（剛按暫停的 2 分鐘內仍調剛才那個 App）。⌥⇧＋音量鍵可以小步調整。第一次使用時 macOS 會詢問是否允許 MyToys 控制該 App；瀏覽器另外要在選單列「顯示方式 › 開發人員選項」勾選「允許 Apple 事件的 JavaScript」（Safari 在「開發」選單）。")
+            note.font = .systemFont(ofSize: 11)
+            note.textColor = .tertiaryLabelColor
+            note.preferredMaxLayoutWidth = 500
+            rows.append(note)
+        case .chromeQuit:
+            let b = NSButton(checkboxWithTitle: "只有剩最後一個視窗時才結束（取消勾選＝不管幾個視窗都直接結束 Chrome）",
+                             target: self, action: #selector(toggleChromeQuitLastOnly(_:)))
+            b.state = boolSetting("chromeQuit.onlyLast", true) ? .on : .off
+            rows.append(b)
+            let note = NSTextField(wrappingLabelWithString: "要讓分頁回來，Chrome 的「設定 › 起始畫面」要選「繼續瀏覽上次開啟的網頁」。需要輔助使用權限。")
+            note.font = .systemFont(ofSize: 11)
+            note.textColor = .tertiaryLabelColor
+            note.preferredMaxLayoutWidth = 500
+            rows.append(note)
         case .windowZoom, .linkedResize:
             let note = NSTextField(wrappingLabelWithString: "需要輔助使用權限。")
             note.font = .systemFont(ofSize: 11)
@@ -397,6 +416,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
         onChange?()
     }
 
+    @objc func toggleChromeQuitLastOnly(_ sender: NSButton) {
+        defaults.set(sender.state == .on, forKey: "chromeQuit.onlyLast")
+    }
+
     @objc func toggleFinderCut(_ sender: NSButton) {
         finderCutEnabled = sender.state == .on
         defaults.set(finderCutEnabled, forKey: "clipboard.finderCut")
@@ -410,6 +433,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
     @objc func toggleScrollHorizontal(_ sender: NSButton) {
         scrollReverseHorizontal = sender.state == .on
         defaults.set(scrollReverseHorizontal, forKey: "mouseScroll.horizontal")
+    }
+
+    @objc func toggleAppVolumeExternal(_ sender: NSButton) {
+        AppVolume.shared.onlyWithExternal = sender.state == .on
     }
 
     @objc func toggleLaunchAtLogin(_ sender: NSButton) {
@@ -776,6 +803,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             refreshEventTap()
         }
         awake.startWatching()
+        AppVolume.shared.start()
         awake.refreshLidState()
         awakeIcon.refresh()
         startInputFix()

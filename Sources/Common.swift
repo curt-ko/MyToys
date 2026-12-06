@@ -8,7 +8,9 @@
 //   快捷鍵一覽  ⌃⌘/
 //   中/英鍵零延遲切換、注音半形修正（原 InputFix）
 //   圖片縮放（Image Resizer）  Finder 右鍵 或 ⌃⌘I
+//   Chrome 按紅色叉叉 = ⌘Q（下次開啟分頁會回來）
 //   滑鼠滾輪反向（觸控板維持自然捲動）、開機自動啟動
+//   App 音量鍵：接上外接螢幕時，音量鍵調整目前 App 自己的音量
 // 所有快捷鍵、開關都可以在「設定」裡改。
 
 import AppKit
@@ -22,6 +24,7 @@ import IOKit.pwr_mgt
 import IOKit.ps
 import UniformTypeIdentifiers
 import ImageIO
+import CoreAudio
 import IOKit.hidsystem
 
 // MARK: - 共用
@@ -40,6 +43,25 @@ func numberSetting(_ key: String, _ fallback: Double) -> CGFloat {
 
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
+/// 把 MyToys 的視窗叫到眼前：開在「目前所在的桌面」（包含全螢幕 App 的桌面），
+/// 不會跳去視窗上次所在的桌面，也不會被前一個 App 擋住
+func presentWindow(_ w: NSWindow, center: Bool = false) {
+    w.collectionBehavior.remove(.canJoinAllSpaces)
+    w.collectionBehavior.insert([.moveToActiveSpace, .fullScreenAuxiliary])
+    if w.isMiniaturized { w.deminiaturize(nil) }
+    if center { w.center() }
+    w.orderFrontRegardless()
+    activateMyToys()
+    w.makeKeyAndOrderFront(nil)
+    // macOS 14 起切換焦點是「協商」的，前一個 App 有時不讓出焦點；沒拿到就再要一次
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        guard w.isVisible, !w.isKeyWindow else { return }
+        NSRunningApplication.current.activate(options: [.activateAllWindows])
+        w.orderFrontRegardless()
+        w.makeKeyAndOrderFront(nil)
+    }
+}
 
 func activateMyToys() {
     if #available(macOS 14.0, *) {
@@ -74,7 +96,7 @@ func ensureScreenCapture() -> Bool {
 
 enum Tool: String, CaseIterable {
     case clipboard, pin, ocr, color, rename, awake, shortcuts, capsSwitch, halfwidth, resize, windowZoom, linkedResize,
-         mouseScroll
+         mouseScroll, appVolume, chromeQuit
 
     var title: String {
         switch self {
@@ -91,6 +113,8 @@ enum Tool: String, CaseIterable {
         case .windowZoom: return "綠色按鈕：先放大再全螢幕"
         case .linkedResize: return "並排視窗一起調整大小"
         case .mouseScroll: return "滑鼠滾輪反向"
+        case .appVolume: return "App 音量鍵"
+        case .chromeQuit: return "Chrome 按叉叉 = ⌘Q"
         }
     }
 
@@ -109,6 +133,8 @@ enum Tool: String, CaseIterable {
         case .windowZoom: return "點綠色按鈕：第一下放大到整個螢幕（保留選單列和 Dock），第二下才進入全螢幕；⌥＋點綠色按鈕還原大小"
         case .linkedResize: return "兩個視窗左右（或上下）並排時，拖曳中間的邊界，兩邊一起調整大小"
         case .mouseScroll: return "觸控板維持「自然捲動」，外接滑鼠的滾輪改回 Windows 的方向（往下滾＝頁面往下）"
+        case .appVolume: return "接上外接螢幕時，鍵盤的音量鍵改成調整正在出聲的 App 自己的音量（網頁影片、Spotify、Apple 音樂、VLC），聲音不經過處理、零延遲"
+        case .chromeQuit: return "點 Chrome 視窗的紅色叉叉時，直接結束 Chrome（跟 ⌘Q 一樣），下次打開分頁會全部回來"
         }
     }
 
@@ -127,6 +153,8 @@ enum Tool: String, CaseIterable {
         case .windowZoom: return "arrow.up.left.and.arrow.down.right"
         case .linkedResize: return "rectangle.split.2x1"
         case .mouseScroll: return "computermouse"
+        case .appVolume: return "speaker.wave.2"
+        case .chromeQuit: return "xmark.circle"
         }
     }
 
@@ -142,14 +170,14 @@ enum Tool: String, CaseIterable {
         case .awake: return nil
         case .shortcuts: return Shortcut(keyCode: kVK_ANSI_Slash, mods: cmdKey | controlKey)
         case .resize: return Shortcut(keyCode: kVK_ANSI_I, mods: cmdKey | controlKey)
-        case .capsSwitch, .halfwidth, .windowZoom, .linkedResize, .mouseScroll: return nil
+        case .capsSwitch, .halfwidth, .windowZoom, .linkedResize, .mouseScroll, .appVolume, .chromeQuit: return nil
         }
     }
 
     /// 這個功能有沒有自己的快捷鍵可以設定
     var usesHotkey: Bool {
         switch self {
-        case .awake, .capsSwitch, .halfwidth, .windowZoom, .linkedResize, .mouseScroll: return false
+        case .awake, .capsSwitch, .halfwidth, .windowZoom, .linkedResize, .mouseScroll, .appVolume, .chromeQuit: return false
         default: return true
         }
     }

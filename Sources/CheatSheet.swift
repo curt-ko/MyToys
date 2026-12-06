@@ -116,11 +116,19 @@ func myToysSection() -> ShortcutSection {
         entries.append(ShortcutEntry(keys: "點綠色按鈕", title: "放大（保留 Dock）→ 再點一次全螢幕"))
         entries.append(ShortcutEntry(keys: "⌥ 點綠色按鈕", title: "還原放大前的大小"))
     }
+    if Tool.appVolume.isEnabled {
+        entries.append(ShortcutEntry(keys: "音量鍵（接外接螢幕時）", title: "調整目前 App 的音量"))
+        entries.append(ShortcutEntry(keys: "⌥⇧＋音量鍵", title: "小步調整 App 音量"))
+    }
     if Tool.mouseScroll.isEnabled {
         entries.append(ShortcutEntry(keys: "滑鼠滾輪", title: "反向捲動（觸控板維持自然捲動）"))
     }
     if Tool.linkedResize.isEnabled {
         entries.append(ShortcutEntry(keys: "拖曳並排視窗的邊界", title: "兩個視窗一起調整大小"))
+    }
+    if Tool.chromeQuit.isEnabled {
+        entries.append(ShortcutEntry(keys: "點 Chrome 的紅色叉叉",
+                                     title: boolSetting("chromeQuit.onlyLast", true) ? "最後一個視窗時結束 Chrome（同 ⌘Q）" : "結束 Chrome（同 ⌘Q）"))
     }
     return ShortcutSection(title: "MyToys", symbolName: "gearshape", entries: entries)
 }

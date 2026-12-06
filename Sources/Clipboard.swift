@@ -181,6 +181,12 @@ func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
         if let t = eventTap { CGEvent.tapEnable(tap: t, enable: true) }
         return pass
     }
+    // —— 音量鍵 → 調整目前 App 的音量
+    if type.rawValue == 14 {
+        if Tool.appVolume.isEnabled, AppVolume.shared.handle(event) { return nil }
+        return pass
+    }
+
     // —— 滑鼠滾輪反向（最常發生的事件，放最前面、做最少的事）
     if type == .scrollWheel {
         if Tool.mouseScroll.isEnabled { reverseMouseScroll(event) }
@@ -189,18 +195,20 @@ func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
 
     // —— 滑鼠：綠色按鈕、並排視窗一起調整
     if type == .leftMouseDown {
-        guard Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled else { return pass }
+        guard Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled || Tool.chromeQuit.isEnabled else { return pass }
         let p = event.location
         let windows = normalWindows()
         let top = windows.first { $0.bounds.insetBy(dx: -8, dy: -8).contains(p) }
+        if ChromeQuit.handleMouseDown(at: p, top: top) { return nil }
         if GreenButton.handleMouseDown(at: p, flags: event.flags, top: top) { return nil }
         LinkedResize.begin(at: p, windows: windows)
         return pass
     }
     if type == .leftMouseUp {
         LinkedResize.end()
-        if GreenButton.swallowNextUp {
+        if GreenButton.swallowNextUp || ChromeQuit.swallowNextUp {
             GreenButton.swallowNextUp = false
+            ChromeQuit.swallowNextUp = false
             return nil
         }
         return pass
@@ -284,11 +292,14 @@ var eventTapMask: CGEventMask = 0
 /// 省電：只攔「有開的功能」需要的事件。滑鼠點擊、滾輪事件很多，功能關掉時就完全不經過 MyToys
 func desiredTapMask() -> CGEventMask {
     var m = CGEventMask(1 << CGEventType.keyDown.rawValue)
-    if Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled {
+    if Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled || Tool.chromeQuit.isEnabled {
         m |= CGEventMask(1 << CGEventType.leftMouseDown.rawValue) | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
     }
     if Tool.mouseScroll.isEnabled {
         m |= CGEventMask(1 << CGEventType.scrollWheel.rawValue)
+    }
+    if Tool.appVolume.isEnabled {
+        m |= CGEventMask(1 << 14)      // 系統按鍵（音量、亮度、播放等）
     }
     return m
 }

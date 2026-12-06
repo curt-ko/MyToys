@@ -267,8 +267,7 @@ final class RenameWindowController: NSObject, NSWindowDelegate, NSTableViewDataS
             entries = []
             add(urls)
         }
-        activateMyToys()
-        window.makeKeyAndOrderFront(nil)
+        presentWindow(window)
         window.makeFirstResponder(searchField)
         refresh()
     }
