@@ -269,6 +269,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
             note.preferredMaxLayoutWidth = 500
             rows.append(note)
         case .halfwidth:
+            let space = NSButton(checkboxWithTitle: "中文和英文、數字之間自動加空格（例：我買了 iPhone 15 很好用）",
+                                 target: self, action: #selector(toggleAutoSpace(_:)))
+            space.state = autoSpaceOn ? .on : .off
+            rows.append(space)
             let note = NSTextField(wrappingLabelWithString: "支援 Chrome、Edge、Arc 和 Slack、Notion 等 App。剪輯軟體時間軸上的 Shift 快捷鍵不受影響。數字鍵盤不能再拿來選候選字，請用上排數字鍵。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
@@ -408,6 +412,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
 
     @objc func toggleChromeQuitLastOnly(_ sender: NSButton) {
         defaults.set(sender.state == .on, forKey: "chromeQuit.onlyLast")
+    }
+
+    @objc func toggleAutoSpace(_ sender: NSButton) {
+        autoSpaceOn = sender.state == .on
+        defaults.set(autoSpaceOn, forKey: "halfwidth.autoSpace")
+        refreshEventTap()
     }
 
     @objc func toggleFinderCut(_ sender: NSButton) {

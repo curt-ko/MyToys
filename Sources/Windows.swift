@@ -52,6 +52,37 @@ enum GreenButton {
     static var swallowNextUp = false
     static var savedFrames: [CGWindowID: CGRect] = [:]
 
+    /// 除錯：記下這次點擊底下有哪些視窗、點到的是什麼元件
+    static func debugClick(at p: CGPoint, top: WinInfo?) {
+        guard (UserDefaults.standard.object(forKey: "debug") as? Bool) == true else { return }
+        let me = getpid()
+        let under = onscreenWindows(names: false).filter { $0.pid != me && $0.bounds.contains(p) }.prefix(4)
+        let desc = under.map { w -> String in
+            let bid = NSRunningApplication(processIdentifier: w.pid)?.bundleIdentifier ?? "pid\(w.pid)"
+            return "[\(w.id) layer=\(w.layer) \(bid) \(Int(w.bounds.minX)),\(Int(w.bounds.minY)) \(Int(w.bounds.width))x\(Int(w.bounds.height))]"
+        }.joined(separator: " ")
+        let sys = AXUIElementCreateSystemWide()
+        var hit: AXUIElement?
+        var hitDesc = "AX 讀不到"
+        if AXUIElementCopyElementAtPosition(sys, Float(p.x), Float(p.y), &hit) == .success, let h = hit {
+            var hpid: pid_t = 0
+            AXUIElementGetPid(h, &hpid)
+            let role = (axValue(h, "AXRole") as? String) ?? "-"
+            let sub = (axValue(h, "AXSubrole") as? String) ?? "-"
+            let hb = NSRunningApplication(processIdentifier: hpid)?.bundleIdentifier ?? "pid\(hpid)"
+            hitDesc = "\(role)/\(sub) \(hb)"
+            if let wv = axValue(h, "AXWindow"), CFGetTypeID(wv) == AXUIElementGetTypeID() {
+                let w = wv as! AXUIElement
+                let title = (axValue(w, "AXTitle") as? String) ?? "-"
+                let doc = (axValue(w, "AXDocument") as? String) ?? "-"
+                let wsub = (axValue(w, "AXSubrole") as? String) ?? "-"
+                hitDesc += " win[\(wsub) title=\(title) doc=\(doc) frame=\(axFrame(w).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "-")]"
+            }
+        }
+        let topDesc = top.map { "\($0.id) layer=\($0.layer)" } ?? "nil"
+        debugLog("點擊 \(Int(p.x)),\(Int(p.y)) top=\(topDesc) 底下=\(desc) 點到=\(hitDesc)")
+    }
+
     /// 滑鼠按下時判斷是不是點在綠色按鈕上；是的話接手處理並吞掉這次點擊
     static func handleMouseDown(at p: CGPoint, flags: CGEventFlags, top: WinInfo?) -> Bool {
         guard Tool.windowZoom.isEnabled, let t = top else { return false }
@@ -68,11 +99,51 @@ enum GreenButton {
         let window = wv as! AXUIElement
         // 已經是全螢幕：照系統原本的行為（離開全螢幕）
         if (axValue(window, "AXFullScreen") as? Bool) == true { return false }
+        // 影片播放器、預覽影片的視窗：照系統原本的行為，按一下直接全螢幕
+        if isVideoWindow(window, pid: t.pid) { debugLog("綠色按鈕：影片視窗 → 交給系統"); return false }
 
         let restore = flags.contains(.maskAlternate)
         DispatchQueue.main.async { act(window, restore: restore) }
         swallowNextUp = true
         return true
+    }
+
+    /// 影片播放器（QuickTime、IINA、VLC…）
+    static let videoPlayers: Set<String> = [
+        "com.apple.QuickTimePlayerX", "com.apple.TV", "com.colliderli.iina", "org.videolan.vlc",
+        "io.mpv", "com.movist.MovistPro", "com.cocoable.Movist", "com.firecore.infuse",
+        "com.Eltima.ElmediaPlayer", "com.Eltima.ElmediaPlayer.MAS", "tv.plex.desktop", "com.plexapp.plexmediaplayer",
+        "com.apple.quicklook.QuickLookUIService", "com.apple.quicklook.ui.helper",
+    ]
+    /// Finder 空白鍵預覽視窗的標題（各語言）
+    static let quickLookTitles: Set<String> = ["快速查看", "快速查看器", "Quick Look", "快速查看（Quick Look）"]
+    static let videoExtensions: Set<String> = [
+        "mp4", "mov", "m4v", "mkv", "avi", "webm", "wmv", "flv", "mts", "m2ts", "ts", "mxf", "mpg", "mpeg",
+        "3gp", "hevc", "prores", "braw", "r3d",
+    ]
+
+    /// 這個視窗是不是在播放／預覽影片（影片播放器，或標題、文件是影片檔，例如 Finder 空白鍵預覽）
+    static func isVideoWindow(_ window: AXUIElement, pid: pid_t) -> Bool {
+        if let bid = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, videoPlayers.contains(bid) {
+            return true
+        }
+        // Finder 空白鍵預覽：標題是「快速查看」而不是檔名，用視窗類型認
+        let title = (axValue(window, "AXTitle") as? String) ?? ""
+        let subrole = (axValue(window, "AXSubrole") as? String) ?? ""
+        if subrole == "Quick Look" || subrole == "AXQuickLookWindow" || quickLookTitles.contains(title) {
+            return true
+        }
+        var names: [String] = []
+        if !title.isEmpty { names.append(title) }
+        if let doc = axValue(window, "AXDocument") as? String { names.append(doc) }
+        for n in names {
+            let trimmed = n.trimmingCharacters(in: .whitespaces)
+            // 「clip.mov」「clip.mov — 已編輯」都算
+            let first = trimmed.components(separatedBy: " — ").first ?? trimmed
+            let ext = (first as NSString).pathExtension.lowercased()
+            if videoExtensions.contains(ext) { return true }
+        }
+        return false
     }
 
     private static func act(_ window: AXUIElement, restore: Bool) {
@@ -91,6 +162,7 @@ enum GreenButton {
 
         let alreadyMax = abs(frame.minX - target.minX) < 12 && abs(frame.minY - target.minY) < 12
             && abs(frame.width - target.width) < 24 && abs(frame.height - target.height) < 24
+        debugLog("綠色按鈕 act frame=\(frame) target=\(target) alreadyMax=\(alreadyMax)")
         if alreadyMax {
             // 第二下：真正的全螢幕
             _ = AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanTrue)
@@ -98,6 +170,7 @@ enum GreenButton {
             // 第一下：放大到螢幕可用範圍，保留選單列和 Dock
             savedFrames[wid] = frame
             withoutEnhancedUI(window) { axSetFrame(window, target) }
+            debugLog("綠色按鈕 放大後 frame=\(axFrame(window).map { "\($0)" } ?? "-")")
         }
     }
 }
