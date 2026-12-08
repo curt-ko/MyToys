@@ -127,7 +127,7 @@ enum Tool: String, CaseIterable {
         case .capsSwitch: return "按一下中/英鍵（Caps Lock）立刻切換輸入法，跳過 macOS 的防誤觸延遲；⇧＋中/英 = 大寫鎖定"
         case .halfwidth: return "注音下 Shift＋英文、數字鍵盤一律輸出半形（只在文字輸入框裡生效）"
         case .resize: return "一次調整多張圖片的尺寸：Finder 選好圖片按右鍵 →「用 MyToys 調整圖片大小」，或按快捷鍵"
-        case .windowZoom: return "點綠色按鈕：第一下放大到整個螢幕（保留選單列和 Dock），第二下才進入全螢幕；⌥＋點綠色按鈕還原大小"
+        case .windowZoom: return "點綠色按鈕：第一下放大到整個螢幕（保留選單列和 Dock），第二下才進入全螢幕；⌥＋點綠色按鈕還原大小。影片播放器和預覽影片的視窗按一下直接全螢幕"
         case .linkedResize: return "兩個視窗左右（或上下）並排時，拖曳中間的邊界，兩邊一起調整大小"
         case .mouseScroll: return "觸控板維持「自然捲動」，外接滑鼠的滾輪改回 Windows 的方向（往下滾＝頁面往下）"
         case .chromeQuit: return "點 Chrome 視窗的紅色叉叉時，直接結束 Chrome（跟 ⌘Q 一樣），下次打開分頁會全部回來"

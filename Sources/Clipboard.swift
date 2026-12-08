@@ -190,10 +190,12 @@ func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
 
     // —— 滑鼠：綠色按鈕、並排視窗一起調整
     if type == .leftMouseDown {
+        lastTyped = .other
         guard Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled || Tool.chromeQuit.isEnabled else { return pass }
         let p = event.location
         let windows = normalWindows()
         let top = windows.first { $0.bounds.insetBy(dx: -8, dy: -8).contains(p) }
+        GreenButton.debugClick(at: p, top: top)
         if ChromeQuit.handleMouseDown(at: p, top: top) { return nil }
         if GreenButton.handleMouseDown(at: p, flags: event.flags, top: top) { return nil }
         LinkedResize.begin(at: p, windows: windows)
@@ -238,11 +240,20 @@ func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
         return pass   // 交給系統快捷鍵切換輸入法
     }
 
+    // —— 中文和英文之間自動加空格：需要的話先送一個空格，再把這個鍵照原樣送出
+    if autoSpaceEnabled, !winclipPanelOpen, autoSpaceBefore(event), let copy = event.copy() {
+        hwFlushing = true
+        hwHeld.append(copy)
+        DispatchQueue.main.async { startHalfwidthFlush(" ") }
+        return nil
+    }
+
     // —— 注音下的 Shift+英文、數字鍵盤 → 改成半形
     if Tool.halfwidth.isEnabled, !winclipPanelOpen, let ch = halfwidthChar(for: event),
        chineseIMEActiveLogged(), focusedIsTextInput() {
+        let text = autoSpaceForHalfwidth(ch) ? " " + ch : ch
         hwFlushing = true
-        DispatchQueue.main.async { startHalfwidthFlush(ch) }
+        DispatchQueue.main.async { startHalfwidthFlush(text) }
         return nil
     }
 
@@ -287,7 +298,7 @@ var eventTapMask: CGEventMask = 0
 /// 省電：只攔「有開的功能」需要的事件。滑鼠點擊、滾輪事件很多，功能關掉時就完全不經過 MyToys
 func desiredTapMask() -> CGEventMask {
     var m = CGEventMask(1 << CGEventType.keyDown.rawValue)
-    if Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled || Tool.chromeQuit.isEnabled {
+    if Tool.windowZoom.isEnabled || Tool.linkedResize.isEnabled || Tool.chromeQuit.isEnabled || autoSpaceEnabled {
         m |= CGEventMask(1 << CGEventType.leftMouseDown.rawValue) | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
     }
     if Tool.mouseScroll.isEnabled {
