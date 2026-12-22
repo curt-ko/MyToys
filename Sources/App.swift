@@ -339,7 +339,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
                              target: self, action: #selector(toggleChromeQuitLastOnly(_:)))
             b.state = boolSetting("chromeQuit.onlyLast", true) ? .on : .off
             rows.append(b)
-            let note = NSTextField(wrappingLabelWithString: "要讓分頁回來，Chrome 的「設定 › 起始畫面」要選「繼續瀏覽上次開啟的網頁」。需要輔助使用權限。")
+            let note = NSTextField(wrappingLabelWithString: "要讓分頁回來，Chrome 的「設定 › 起始畫面」要選「繼續瀏覽上次開啟的網頁」。安裝成 App 的網頁（YouTube、Google 雲端硬碟等）開著時，會改成隱藏 Chrome，讓它們繼續跑；點 Dock 的 Chrome 圖示視窗就回來。需要輔助使用權限。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
             note.preferredMaxLayoutWidth = 500

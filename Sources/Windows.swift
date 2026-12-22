@@ -198,38 +198,86 @@ enum ChromeQuit {
         var pid: pid_t = 0
         AXUIElementGetPid(button, &pid)
         guard pid == t.pid, (axValue(button, "AXSubrole") as? String) == "AXCloseButton" else { return false }
-        // 還有其他視窗（包含縮到 Dock、在其他桌面、安裝成 App 的網頁視窗）就照常只關這個
+        // 還有其他一般視窗（包含縮到 Dock、在其他桌面）就照常只關這個。
+        // 安裝成 App 的網頁（YouTube、Google 雲端硬碟…）不算一般視窗
         if onlyLastWindow && chromeWindowCount(pid: pid) != 1 { return false }
 
+        // 網頁 App 要靠 Chrome 才能跑：它們開著時改成隱藏 Chrome，點 Dock 圖示視窗和分頁就原樣回來
+        let keepRunning = !chromeWindowIDs(pid: pid).webApp.isEmpty
+        let window = axValue(button, "AXWindow").flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
         swallowNextUp = true
-        DispatchQueue.main.async { app.terminate() }   // 正常結束，跟 ⌘Q 一樣
+        DispatchQueue.main.async {
+            if keepRunning { hide(app, window: window) } else { app.terminate() }   // 正常結束，跟 ⌘Q 一樣
+        }
         return true
     }
 
-    /// Chrome 有幾個一般視窗。兩種方法都數，取比較大的；數不出來回傳 0（當成「不確定」，不結束 Chrome）
+    /// 安裝成 App 的網頁，每個都是獨立的程式，代號是 com.google.Chrome.app.<一串英文>
+    static let webAppPrefix = "com.google.Chrome.app."
+
+    /// 視窗清單：所有桌面的視窗，只算夠大的一般層視窗（排除提示框、選單、下拉等小視窗）
+    private static func bigWindows(of pids: Set<pid_t>, in list: [[String: Any]]) -> [CGWindowID] {
+        return list.compactMap { w in
+            guard let pid = w[kCGWindowOwnerPID as String] as? Int, pids.contains(pid_t(pid)),
+                  let id = w[kCGWindowNumber as String] as? Int,
+                  (w[kCGWindowLayer as String] as? Int) == 0,
+                  let d = w[kCGWindowBounds as String] as? NSDictionary,
+                  let b = CGRect(dictionaryRepresentation: d),
+                  b.width >= 300, b.height >= 200 else { return nil }
+            if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { return nil }
+            return CGWindowID(id)
+        }
+    }
+
+    /// 隱藏 Chrome；系統不讓隱藏的話，退而求其次縮到 Dock
+    private static func hide(_ app: NSRunningApplication, window: AXUIElement?) {
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        let r = AXUIElementSetAttributeValue(axApp, "AXHidden" as CFString, kCFBooleanTrue)
+        if r == .success {
+            debugLog("Chrome 叉叉：網頁 App 開著 → 隱藏 Chrome")
+            return
+        }
+        let m = window.map { AXUIElementSetAttributeValue($0, "AXMinimized" as CFString, kCFBooleanTrue) }
+        debugLog("Chrome 叉叉：隱藏失敗 \(r.rawValue) → 縮到 Dock \(m.map { "\($0.rawValue)" } ?? "沒有視窗")")
+    }
+
+    /// 真的視窗一定屬於某個桌面空間（縮到 Dock 的也是）。網頁 App 在 Chrome 裡的分身、
+    /// Chrome 內部用的空殼、剛關掉的視窗都不屬於任何空間。問不出來時當成真的（寧可不結束 Chrome）
+    private static func isRealWindow(_ id: CGWindowID) -> Bool {
+        guard let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), 7, [Int(id)] as CFArray)?.takeRetainedValue() else { return true }
+        return CFArrayGetCount(spaces) > 0
+    }
+
+    /// normal：Chrome 的一般視窗；webApp：開著的網頁 App 視窗；ghost：不該算的隱形視窗
+    static func chromeWindowIDs(pid: pid_t) -> (normal: Set<CGWindowID>, webApp: Set<CGWindowID>, ghost: Set<CGWindowID>) {
+        guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return ([], [], []) }
+        let appPIDs = Set(NSWorkspace.shared.runningApplications
+            .filter { ($0.bundleIdentifier ?? "").hasPrefix(webAppPrefix) }.map { $0.processIdentifier })
+        let chrome = bigWindows(of: [pid], in: list)
+        let normal = Set(chrome.filter { isRealWindow($0) })
+        let webApp = Set(bigWindows(of: appPIDs, in: list).filter { isRealWindow($0) })
+        return (normal, webApp, Set(chrome).subtracting(normal))
+    }
+
+    /// Chrome 有幾個一般視窗（不含網頁 App）。數不出來回傳 0（當成「不確定」，不結束 Chrome）
     private static func chromeWindowCount(pid: pid_t) -> Int {
-        // 1. 輔助使用：一般視窗（含縮到 Dock 的），但通常只看得到目前桌面
-        var axCount = 0
+        // 輔助使用：一般視窗（含縮到 Dock 的），但通常只看得到目前桌面，所以跟視窗清單合起來算
         let axApp = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(axApp, 0.15)
-        if let v = axValue(axApp, "AXWindows"), let windows = v as? [AXUIElement] {
-            axCount = windows.filter { (axValue($0, "AXSubrole") as? String) == "AXStandardWindow" }.count
-        } else {
-            return 0
-        }
-        // 2. 視窗清單：所有桌面的視窗，只算夠大的一般層視窗（排除提示框、選單、下拉等小視窗）
-        var cgCount = 0
-        if let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
-            for w in list {
-                guard (w[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }) == pid,
-                      (w[kCGWindowLayer as String] as? Int) == 0,
-                      let b = w[kCGWindowBounds as String] as? [String: CGFloat],
-                      (b["Width"] ?? 0) >= 300, (b["Height"] ?? 0) >= 200 else { continue }
-                if let alpha = w[kCGWindowAlpha as String] as? Double, alpha <= 0 { continue }
-                cgCount += 1
+        guard let v = axValue(axApp, "AXWindows"), let windows = v as? [AXUIElement] else { return 0 }
+        let found = chromeWindowIDs(pid: pid)
+        var ids = found.normal
+        var unknown = 0
+        for w in windows where (axValue(w, "AXSubrole") as? String) == "AXStandardWindow" {
+            var id: CGWindowID = 0
+            if _AXUIElementGetWindow(w, &id) == .success, id != 0 {
+                if !found.webApp.contains(id) && !found.ghost.contains(id) { ids.insert(id) }
+            } else {
+                unknown += 1
             }
         }
-        return max(axCount, cgCount)
+        debugLog("Chrome 叉叉：一般視窗=\(ids.sorted()) 不明=\(unknown) 網頁 App=\(found.webApp.sorted()) 隱形=\(found.ghost.sorted()) AX=\(windows.count)")
+        return ids.count + unknown
     }
 }
 

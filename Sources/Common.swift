@@ -39,6 +39,12 @@ func numberSetting(_ key: String, _ fallback: Double) -> CGFloat {
     return CGFloat((defaults.object(forKey: key) as? Double) ?? fallback)
 }
 
+@_silgen_name("CGSMainConnectionID")
+func CGSMainConnectionID() -> Int32
+/// 視窗屬於哪些桌面空間（mask 7 = 全部種類的空間）
+@_silgen_name("CGSCopySpacesForWindows")
+func CGSCopySpacesForWindows(_ connection: Int32, _ mask: Int32, _ windows: CFArray) -> Unmanaged<CFArray>?
+
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
@@ -335,7 +341,7 @@ func spacedKeys(_ s: String, font: NSFont, color: NSColor = .labelColor,
     return out
 }
 
-/// 選單列圖示：圓角六角螺帽＋中間圓孔（跟 App 圖示的白色圖案一樣），樣板圖會自動跟著淺色／深色模式變色
+/// 選單列圖示：圓角六角螺帽＋中間圓孔（App 圖示的平面版），樣板圖會自動跟著淺色／深色模式變色
 func nutMenuIcon(size: CGFloat = 18) -> NSImage {
     let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
         let c = CGPoint(x: rect.midX, y: rect.midY)

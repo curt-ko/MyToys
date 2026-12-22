@@ -107,6 +107,10 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST_EOF
 </dict></plist>
 PLIST_EOF
 
+# App 的簽章身分（系統用它認權限）
+app_requirement() { codesign -d -r- "$APP_DIR" 2>/dev/null | sed -n 's/^#* *designated => //p' || true; }
+OLD_REQ="$(app_requirement)"
+
 echo "▶ 編譯中（約 30 秒）…"
 swiftc -O -swift-version 5 -suppress-warnings \
   "$SUPPORT_DIR/src/main.swift" \
@@ -114,12 +118,21 @@ swiftc -O -swift-version 5 -suppress-warnings \
   -framework AppKit -framework Carbon -framework ApplicationServices -framework IOKit \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework Vision -framework ImageIO -framework UniformTypeIdentifiers
 
-codesign --force --sign - --identifier "$BUNDLE_ID" "$APP_DIR" >/dev/null 2>&1
+# 有用 setup-signing.sh 建立過憑證就用它簽章（更新後權限不會失效），沒有就用臨時簽章
+SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | awk '/"MyToys Local Signing"/ && !n++ {print $2}' || true)"
+[[ -n "$SIGN_ID" ]] && echo "▶ 簽章中（系統問要不要讓 codesign 使用鑰匙時，輸入 Mac 密碼後按「允許」）…"
+if ! codesign --force --sign "${SIGN_ID:--}" --identifier "$BUNDLE_ID" "$APP_DIR" >/dev/null 2>&1; then
+  echo "❌ 簽章失敗，沒有啟動 MyToys。請再執行一次，系統詢問時按「允許」。"; exit 1
+fi
+NEW_REQ="$(app_requirement)"
 
-# 重新編譯後簽章會變，舊的輔助使用授權失效，先清掉
-tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
-
-tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
+# 簽章身分變了，舊的授權就會失效，先清掉；用固定憑證更新時身分不變，授權保留
+if [[ -z "$NEW_REQ" || "$NEW_REQ" == *cdhash* || "$NEW_REQ" != "$OLD_REQ" ]]; then
+  tccutil reset Accessibility "$BUNDLE_ID" >/dev/null 2>&1 || true
+  tccutil reset ScreenCapture "$BUNDLE_ID" >/dev/null 2>&1 || true
+else
+  echo "   簽章跟上次一樣，權限不用重新打開"
+fi
 
 echo "▶ 設定中/英鍵（改成 F18 → 系統「選取輸入選單中的下一個輸入方式」）…"
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 61 \
