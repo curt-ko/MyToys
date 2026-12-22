@@ -399,7 +399,7 @@ final class CheatSheetController: NSObject, NSWindowDelegate, NSSearchFieldDeleg
         container.addArrangedSubview(header)
 
         if section.entries.isEmpty {
-            let msg = NSTextField(labelWithString: loading ? "讀取中…" : "這個 App 的選單沒有快捷鍵（或還沒開輔助使用權限）")
+            let msg = NSTextField(labelWithString: loading ? "讀取中…" : "這個 App 的選單沒有快捷鍵（或還沒開「\(accessibilityPermissionName)」權限）")
             msg.textColor = .tertiaryLabelColor
             msg.font = .systemFont(ofSize: 14)
             container.addArrangedSubview(msg)

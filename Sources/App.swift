@@ -329,7 +329,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
             r.orientation = .horizontal
             r.spacing = 16
             rows.append(r)
-            let note = NSTextField(wrappingLabelWithString: "按著 ⇧ 左右捲動（例如 Premiere 時間軸）會跟著「上下反向」的設定，方向跟平常滾輪一致。以系統的「自然捲動」開著為前提（預設就是開著）。Magic Mouse 的觸控表面跟觸控板一樣不會被反轉。羅技等滑鼠如果已經在自家軟體設定過方向，請擇一使用。需要輔助使用權限。")
+            let note = NSTextField(wrappingLabelWithString: "按著 ⇧ 左右捲動（例如 Premiere 時間軸）會跟著「上下反向」的設定，方向跟平常滾輪一致。以系統的「自然捲動」開著為前提（預設就是開著）。Magic Mouse 的觸控表面跟觸控板一樣不會被反轉。羅技等滑鼠如果已經在自家軟體設定過方向，請擇一使用。需要「\(accessibilityPermissionName)」權限。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
             note.preferredMaxLayoutWidth = 500
@@ -339,18 +339,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
                              target: self, action: #selector(toggleChromeQuitLastOnly(_:)))
             b.state = boolSetting("chromeQuit.onlyLast", true) ? .on : .off
             rows.append(b)
-            let note = NSTextField(wrappingLabelWithString: "要讓分頁回來，Chrome 的「設定 › 起始畫面」要選「繼續瀏覽上次開啟的網頁」。安裝成 App 的網頁（YouTube、Google 雲端硬碟等）開著時，會改成隱藏 Chrome，讓它們繼續跑；點 Dock 的 Chrome 圖示視窗就回來。需要輔助使用權限。")
+            let note = NSTextField(wrappingLabelWithString: "要讓分頁回來，Chrome 的「設定 › 起始畫面」要選「繼續瀏覽上次開啟的網頁」。安裝成 App 的網頁（YouTube、Google 雲端硬碟等）開著時，會改成隱藏 Chrome，讓它們繼續跑；點 Dock 的 Chrome 圖示視窗就回來。需要「\(accessibilityPermissionName)」權限。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
             note.preferredMaxLayoutWidth = 500
             rows.append(note)
         case .windowZoom, .linkedResize:
-            let note = NSTextField(wrappingLabelWithString: "需要輔助使用權限。")
+            let note = NSTextField(wrappingLabelWithString: "需要「\(accessibilityPermissionName)」權限。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
             rows.append(note)
         case .shortcuts:
-            let note = NSTextField(wrappingLabelWithString: "目前 App 的快捷鍵是從它的選單列讀出來的，需要輔助使用權限。")
+            let note = NSTextField(wrappingLabelWithString: "目前 App 的快捷鍵是從它的選單列讀出來的，需要「\(accessibilityPermissionName)」權限。")
             note.font = .systemFont(ofSize: 11)
             note.textColor = .tertiaryLabelColor
             note.preferredMaxLayoutWidth = 500
@@ -377,7 +377,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextViewDele
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         var rows: [NSView] = [title]
         let items: [(String, String, String)] = [
-            ("ax", "輔助使用（剪貼簿自動貼上、Finder 剪下、視窗置頂）", "Privacy_Accessibility"),
+            ("ax", "\(accessibilityPermissionName)（剪貼簿自動貼上、Finder 剪下、視窗置頂）", "Privacy_Accessibility"),
             ("screen", "螢幕與系統錄音（視窗置頂、文字擷取）", "Privacy_ScreenCapture"),
         ]
         for (key, text, anchor) in items {

@@ -31,6 +31,12 @@ let kBundleID = "com.curt.mytoys"
 let kSyntheticMark: Int64 = 0x57434C50   // 標記自己送出的按鍵，避免被自己攔下
 let defaults = UserDefaults.standard
 
+/// 「輔助使用」權限在系統設定裡的名稱：macOS 27.3 起改叫「覆蓋系統與App防護」
+let accessibilityPermissionName: String = {
+    let renamed = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+    return ProcessInfo.processInfo.isOperatingSystemAtLeast(renamed) ? "覆蓋系統與App防護" : "輔助使用"
+}()
+
 func boolSetting(_ key: String, _ fallback: Bool) -> Bool {
     return (defaults.object(forKey: key) as? Bool) ?? fallback
 }
